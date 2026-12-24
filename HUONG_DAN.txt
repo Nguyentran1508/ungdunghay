@@ -1,0 +1,76 @@
+ÔN TẬP TÂN ĐỨC – HƯỚNG DẪN CÀI ĐẶT VÀ SỬ DỤNG
+Trường THCS và THPT Tân Đức
+
+A. CÀI ĐẶT (làm một lần)
+
+Phần 1. Google Trang tính (nơi lưu dữ liệu)
+ 1. Vào sheets.google.com, tạo bảng tính trống, đặt tên "Dữ liệu ôn tập Tân Đức".
+ 2. Menu Tiện ích mở rộng > Apps Script. Xoá mã có sẵn, dán TOÀN BỘ tệp server/Code.gs, bấm Lưu.
+ 3. Ở thanh trên, chọn hàm caiDat rồi bấm Chạy. Google hỏi quyền: chọn tài khoản > Nâng cao > Đi tới dự án > Cho phép.
+ 4. Xem "Nhật ký thực thi" bên dưới: có tên đăng nhập quantri và mật khẩu tạm 6 số. Ghi lại.
+ 5. Bấm Triển khai > Tuỳ chọn triển khai mới > biểu tượng bánh răng > Ứng dụng web.
+      Thực thi dưới tên: Tôi
+      Người có quyền truy cập: Bất kỳ ai
+    Bấm Triển khai, sao chép địa chỉ kết thúc bằng /exec.
+
+Phần 2. GitHub (nơi đặt trang web)
+ 1. Giải nén tệp zip. Mở config.js bằng Notepad, dán địa chỉ /exec vào giữa hai dấu nháy ở dòng apiUrl. Lưu lại.
+ 2. Vào github.com > New repository > đặt tên, ví dụ: ontap > chọn Public > Create.
+ 3. Bấm "uploading an existing file", kéo TẤT CẢ tệp và thư mục BÊN TRONG thư mục OnTapTanDuc vào, chờ tải xong rồi Commit changes.
+    (index.html phải nằm ngay ngoài cùng, không nằm trong thư mục con.)
+ 4. Settings > Pages > Branch: main, thư mục /(root) > Save. Sau vài phút có địa chỉ dạng https://ten-cua-ban.github.io/ontap/
+ 5. Mở địa chỉ đó. Nếu KHÔNG còn dải vàng "Chế độ dùng thử" là đã nối thành công. Đăng nhập quantri bằng mật khẩu tạm.
+
+ Kho GitHub là công khai: không tải danh sách học sinh, mật khẩu lên đó.
+
+B. QUẢN TRỊ VIÊN (làm theo thứ tự này)
+ 1. Người dùng > Thêm giáo viên: thêm từng người, hoặc dán danh sách ba cột Họ tên, Môn dạy, Lớp dạy từ Excel.
+ 2. Người dùng > Thêm học sinh: dán hai cột Họ tên và Lớp. Tên đăng nhập có dạng annv10a1, mật khẩu 6 số.
+    In phiếu hoặc tải danh sách NGAY, vì mật khẩu chỉ hiện một lần.
+ 3. Khoá học > Tạo nhiều khoá học: chọn các môn và các lớp. Ví dụ 5 môn x 4 lớp = 20 khoá học.
+    Bật "Tự gán giáo viên" thì ai có đúng môn và lớp dạy sẽ phụ trách khoá học đó.
+    Tạo một khoá học: dùng cho lớp bồi dưỡng, nhóm luyện thi... gồm học sinh nhiều lớp.
+ 4. Mở một khoá học để: thêm cả lớp hoặc từng học sinh, đưa học sinh ra khỏi khoá, đổi giáo viên, kết thúc hoặc xoá khoá học.
+ 5. Cài đặt: năm học, danh sách lớp, thêm bớt môn học, bật tắt xếp hạng, nhật ký hoạt động.
+
+C. GIÁO VIÊN
+ 1. Khoá học: chỉ thấy các khoá mình phụ trách. Trong mỗi khoá có Đề cương, Học sinh, Bảng điểm (tải về mở bằng Excel).
+    Khoá có nhiều giáo viên thì các giáo viên cùng quản lý đề cương trong khoá.
+ 2. Tạo đề cương: tải tệp Word hoặc PDF. Nên dùng Word vì giữ được gạch chân đáp án và công thức.
+    Tệp mẫu: mau/Mau_de_cuong.docx (cũng tải được ngay trong ứng dụng).
+ 3. Duyệt lại câu hỏi. Câu viền vàng là chưa có đáp án: bấm vào phương án đúng.
+ 4. Giao bài: chọn khoá học, hạn nộp, số lần nộp, có cho luyện tập trước hay không.
+    Muốn dùng để KIỂM TRA thì tắt "Cho luyện tập trước khi nộp", vì phần luyện tập cho học sinh biết đáp án.
+ 5. Theo dõi: thấy từng em đã mở, đọc bao nhiêu %, luyện mấy chặng, đang làm tới câu mấy, đã nộp chưa.
+    Bấm "Quản lý" ở từng em, hoặc lọc rồi bấm "Quản lý ... em đang hiện" để làm cho cả nhóm:
+      - Xem bài đang làm, thu bài đang làm dở
+      - Gia hạn nộp riêng, cho thêm lượt nộp
+      - Tạm khoá hoặc mở khoá làm bài
+      - Mở lại bài đã nộp để em sửa tiếp
+      - Nhắn học sinh, xoá bài làm
+    Bài đang làm tự lưu lên máy chủ khoảng 3 phút một lần và khi em bấm Lưu; thu bài chỉ lấy phần đã lưu.
+ 6. Chấm bài: trắc nghiệm tự chấm; tự luận xem chữ và ảnh chụp, cho điểm, nhận xét, hoặc trả lại.
+ 7. Sửa đáp án sau khi học sinh đã nộp: vào Theo dõi > Tính lại điểm trắc nghiệm.
+ Điểm quy về thang 10. Câu Đúng/Sai 4 ý tính theo mức 0,1 – 0,25 – 0,5 – 1.
+
+D. HỌC SINH
+ 1. Đăng nhập bằng tên và mật khẩu trên phiếu, đặt mật khẩu riêng.
+ 2. Đi theo đường học: Đọc đề cương > Luyện tập từng chặng > Nộp bài.
+ 3. Câu tự luận: gõ chữ hoặc chụp ảnh bài làm trên giấy (tối đa 8 ảnh mỗi câu). Nút Lưu giúp làm tiếp trên máy khác.
+ 4. Mất mạng: đề cương đã mở vẫn xem và luyện được; bài nộp được giữ trên máy và tự gửi khi mở lại ứng dụng lúc có mạng. Chụp ảnh thì cần có mạng.
+
+E. CÀI LÊN ĐIỆN THOẠI
+ Android: mở địa chỉ web bằng Chrome > nút ba chấm > Thêm vào màn hình chính / Cài đặt ứng dụng.
+ iPhone:  mở bằng Safari > nút Chia sẻ > Thêm vào MH chính.
+ Laptop:  Chrome hoặc Edge > biểu tượng cài đặt ở cuối thanh địa chỉ.
+ Nếu mở từ Zalo: bấm nút ba chấm > Mở bằng trình duyệt trước.
+
+F. LƯU Ý
+ - Không xoá, đổi tên các trang trong bảng tính, không xoá thư mục "Tệp ôn tập Tân Đức" trong Google Drive.
+ - Máy chủ Google miễn phí chỉ xử lý được số yêu cầu cùng lúc có hạn. Khi cả lớp nộp một lúc, ứng dụng tự xếp hàng và thử lại, có thể chờ vài chục giây. Nên đặt hạn nộp khác giờ cho các lớp.
+ - NÂNG CẤP TỪ BẢN TRƯỚC (đã cài rồi): dán Code.gs mới, chạy lại hàm caiDat (dữ liệu cũ giữ nguyên), rồi Triển khai > Quản lý các lần
+   triển khai > biểu tượng bút chì > Phiên bản mới. Sau đó tải các tệp mới lên GitHub, TRỪ config.js để giữ địa chỉ /exec đã dán.
+ - Cập nhật Code.gs: dán mã mới > Triển khai > Quản lý các lần triển khai > biểu tượng bút chì > Phiên bản mới (giữ nguyên địa chỉ).
+ - Quên mật khẩu quản trị: trong Apps Script chạy hàm datLaiMatKhauQuanTri, xem mật khẩu mới ở Nhật ký thực thi.
+ - Nên sao lưu mỗi tháng: trong Trang tính chọn Tệp > Tạo bản sao.
+ - Năm học mới: tạo bảng tính mới và làm lại Phần 1 để ứng dụng chạy nhanh.
