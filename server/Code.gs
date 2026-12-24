@@ -33,7 +33,7 @@ function env_() {
   return {
     now: function () { return Date.now(); }, uuid: function () { return Utilities.getUuid(); },
     secret: function () { var pr = PropertiesService.getScriptProperties(), s = pr.getProperty('SECRET'); if (!s) { s = Utilities.getUuid() + Utilities.getUuid(); pr.setProperty('SECRET', s); } return s; },
-    filePut: function (f, b64) { return folder_().createFile(Utilities.newBlob(Utilities.base64Decode(b64), f.mime, f.id + '_' + f.name)).getId(); },
+    filePut: function (f, b64) { this._f = this._f || folder_(); return this._f.createFile(Utilities.newBlob(Utilities.base64Decode(b64), f.mime, f.id + '_' + f.name)).getId(); },
     fileGet: function (ref) { return Utilities.base64Encode(DriveApp.getFileById(ref).getBlob().getBytes()); },
     locked: function (fn) { var l = LockService.getScriptLock(); l.waitLock(25000); try { fn(); SpreadsheetApp.flush(); } finally { l.releaseLock(); } }
   };
@@ -54,7 +54,7 @@ function makeDb_() {
     },
     row: function (t, o) { return Core.COLS[t].map(function (c) { return enc_(o[c.k], c.t); }); },
     insert: function (t, o) { db.insertMany(t, [o]); },
-    insertMany: function (t, list) { if (!list.length) return; var a = db.all(t), sh = db.sheet(t), r = sh.getLastRow() + 1; write_(sh, r, list.map(function (o) { return db.row(t, o); })); list.forEach(function (o, i) { o._r = r + i; a.push(o); }); },
+    insertMany: function (t, list) { if (!list.length) return; var a = cache[t], sh = db.sheet(t), r = sh.getLastRow() + 1; /* chỉ ghi thêm, không đọc lại cả trang */ write_(sh, r, list.map(function (o) { return db.row(t, o); })); list.forEach(function (o, i) { o._r = r + i; if (a) a.push(o); }); },
     update: function (t, o) { write_(db.sheet(t), o._r, [db.row(t, o)]); },
     removeMany: function (t, list) { var sh = db.sheet(t); list.map(function (o) { return o._r; }).sort(function (a, b) { return b - a; }).forEach(function (r) { del_(sh, r); }); delete cache[t]; },
     findRow: function (t, id) { var sh = db.sheet(t), n = sh.getLastRow() - 1; if (n < 1) return 0; var v = sh.getRange(2, 1, n, 1).getValues(); for (var i = 0; i < n; i++) if (String(v[i][0]) === id) return i + 2; return 0; },
@@ -76,7 +76,7 @@ var Core = (function () {
   // ---------- Cấu trúc bảng: s=chữ, n=số, b=đúng/sai, j=JSON ----------
   var SCHEMA = {
     NguoiDung: 'id:s user:s name:s role:s lop:s mon:s lopDay:s locked:b mustChange:b created:s lastLogin:s xp:n xpWeek:n weekKey:s streak:n streakDay:s fail:n failAt:n ver:n salt:s hash:s',
-    DeCuong: 'id:s title:s mon:s khoi:s lops:s ownerId:s ownerName:s status:s due:s practice:b showAns:s maxTry:n nObj:n nEssay:n hasDoc:b desc:s created:s updated:s khoaId:s',
+    DeCuong: 'id:s title:s mon:s khoi:s lops:s ownerId:s ownerName:s status:s due:s practice:b showAns:s maxTry:n nObj:n nEssay:n hasDoc:b desc:s created:s updated:s khoaId:s minutes:n',
     KhoaHoc: 'id:s name:s mon:s khoi:s desc:s gvIds:s lops:s hsIds:s offIds:s status:s created:s',
     TienDo: 'id:s setId:s userId:s views:n firstAt:s lastAt:s readSec:n readPct:n nodes:j dueX:s extra:n stop:b note:s noteAt:s',
     BaiLam: 'id:s setId:s setTitle:s mon:s userId:s name:s lop:s tryNo:n status:s startAt:s submitAt:s late:b sec:n nOk:n nAuto:n ptAuto:n maxAuto:n ptEssay:n maxEssay:n score:s comment:s grader:s gradedAt:s seen:b',
@@ -84,7 +84,7 @@ var Core = (function () {
     NhatKy: 'time:s userId:s name:s role:s lop:s event:s dev:s',
     CauHinh: 'key:s value:j'
   };
-  var BLOBS = ['NoiDung', 'BaiLamChiTiet'];
+  var BLOBS = ['NoiDung', 'BaiLamChiTiet', 'HocTap'];
   var COLS = {};
   Object.keys(SCHEMA).forEach(function (t) {
     COLS[t] = SCHEMA[t].split(' ').map(function (x) { var p = x.split(':'); return { k: p[0], t: p[1] }; });
@@ -212,12 +212,56 @@ var Core = (function () {
   function canClass(u, lop) { return u.role === 'qt' || csv(u.lopDay).indexOf(lop) >= 0; }
   function canStu(c, x) { return canClass(c.u, x.lop) || c.db.all('KhoaHoc').some(function (k) { return teaches(c.u, k) && isMember(k, x); }); }
   function needKhoa(c, id) { var k = khoa(c, id); if (!k) throw E('Không tìm thấy khoá học.'); if (c.u.role !== 'qt' && !teaches(c.u, k)) throw E('Bạn không phụ trách khoá học này.', 'DENY'); return k; }
-  function addXp(c, u, n) {
-    var d = dayKey(c.now), w = weekKey(c.now);
+  function xpTo(u, n, now) {
+    var d = dayKey(now), w = weekKey(now);
     if (u.weekKey !== w) { u.weekKey = w; u.xpWeek = 0; }
     u.xp = (u.xp || 0) + n; u.xpWeek = (u.xpWeek || 0) + n;
-    if (u.streakDay !== d) { u.streak = u.streakDay === dayKey(c.now - 864e5) ? (u.streak || 0) + 1 : 1; u.streakDay = d; }
-    c.db.update('NguoiDung', u);
+    if (u.streakDay !== d) { u.streak = u.streakDay === dayKey(now - 864e5) ? (u.streak || 0) + 1 : 1; u.streakDay = d; }
+  }
+
+  // ===== SỔ HỌC TẬP: mọi quy tắc XP, nhiệm vụ, huy hiệu, thống kê nằm ở đây. Máy chủ và ứng dụng dùng chung. =====
+  var XP = { doc: 5, lesson: 10, perfect: 5, again: 3, better: 5, submit: 20, perQ: 1, maxQuick: 15, fix: 2, maxFix: 20, day: 10, week: 30 };
+  function xpRule(k, i) {
+    if (k === 'doc') return XP.doc; if (k === 'submit') return XP.submit;
+    if (k === 'lesson') return i.old == null ? XP.lesson + (i.pct === 100 ? XP.perfect : 0) : XP.again + (i.pct - i.old >= 20 ? XP.better : 0);
+    return Math.min(XP.maxQuick, (i.ok || 0) * XP.perQ);
+  }
+  function level(xp) { var l = 1; while (50 * l * (l + 1) <= xp) l++; var a = 50 * l * (l - 1), b = 50 * l * (l + 1); return { n: l, from: a, to: b, pct: Math.round((xp - a) / (b - a) * 100) }; }
+  function newHt() { return { d: {}, sub: {}, top: {}, w: {}, mk: {}, c: { q: 0, ok: 0, fix: 0, sec: 0, les: 0, impr: 0, done: 0, sub: 0 }, best: 0, e: [], wk: { k: '', q: 0, d: 0, ms: [] } }; }
+  function fullHt(h) { var n = newHt(), k; h = h || {}; for (k in n) if (h[k] == null) h[k] = n[k]; for (k in n.c) if (h.c[k] == null) h.c[k] = 0; return h; }
+  function wrongOpen(h) { return Object.keys(h.w).filter(function (k) { return !h.w[k].f; }); }
+  function dayOf(h, now) { return h.d[dayKey(now)] || { q: 0, ok: 0, sec: 0, xp: 0, fix: 0, les: 0, ms: [] }; }
+  function missions(h, now) {
+    var d = dayOf(h, now), w = h.wk.k === weekKey(now) ? h.wk : { q: 0, d: 0, ms: [] }, hasW = wrongOpen(h).length > 0 || d.fix > 0;
+    return { day: [{ id: 'q10', t: 'Làm 10 câu hỏi', v: d.q, m: 10 }, { id: 'm15', t: 'Học 15 phút', v: Math.floor(d.sec / 60), m: 15 }, hasW ? { id: 'fix', t: 'Khắc phục 3 câu từng làm sai', v: d.fix, m: 3 } : { id: 'les', t: 'Hoàn thành 1 chặng luyện tập', v: d.les, m: 1 }].map(function (x) { x.xp = XP.day; x.done = d.ms.indexOf(x.id) >= 0 || x.v >= x.m; return x; }),
+      week: [{ id: 'd5', t: 'Học 5 ngày trong tuần', v: w.d, m: 5 }, { id: 'q60', t: 'Làm 60 câu hỏi trong tuần', v: w.q, m: 60 }].map(function (x) { x.xp = XP.week; x.done = w.ms.indexOf(x.id) >= 0 || x.v >= x.m; return x; }) };
+  }
+  function badges(h) {
+    var c = h.c; return [['b1', 'Bắt đầu hành trình', 'Hoàn thành hoạt động học đầu tiên', c.q || c.sec ? 1 : 0, 1], ['s3', 'Khởi động', 'Học 3 ngày liên tiếp', h.best, 3], ['s7', 'Chăm chỉ mỗi ngày', 'Học 7 ngày liên tiếp', h.best, 7], ['s30', 'Bền bỉ', 'Học 30 ngày liên tiếp', h.best, 30], ['f10', 'Khắc phục lỗi sai', 'Làm đúng lại 10 câu từng sai', c.fix, 10], ['t3', 'Chinh phục chủ đề', 'Luyện xong mọi chặng của 3 chủ đề', c.done, 3], ['i3', 'Tiến bộ vượt bậc', '3 lần luyện lại tốt hơn từ 20% trở lên', c.impr, 3], ['q100', 'Trăm câu', 'Trả lời 100 câu hỏi', c.q, 100], ['q500', 'Kho kiến thức', 'Trả lời 500 câu hỏi', c.q, 500]].map(function (b) { return { id: b[0], t: b[1], d: b[2], v: Math.min(b[3], b[4]), m: b[4], have: b[3] >= b[4] }; });
+  }
+  /* ev: { eid, k: doc|lesson|quick|wrong|mock|submit|time, sec, xp, items: [[mã đề cương, mã câu, đúng?, tên khoá, được đưa vào câu sai?]], impr, done } */
+  function learn(h, u, ev, now) {
+    if (ev.eid) { if (h.e.indexOf(ev.eid) >= 0) return { xp: 0, ms: [], bd: [], dup: true }; h.e.push(ev.eid); h.e = h.e.slice(-60); }
+    var had = badges(h).filter(function (b) { return b.have; }).map(function (b) { return b.id; }), k = dayKey(now), fresh = !h.d[k], d = h.d[k] = dayOf(h, now), wk = weekKey(now), xp = ev.xp || 0, fx = 0, sec = Math.max(0, Math.min(3600, Math.round(+ev.sec || 0))), t = iso(now);
+    if (h.wk.k !== wk) h.wk = { k: wk, q: 0, d: 0, ms: [] }; if (ev.k !== 'time' || fresh) { if (!d.on && ev.k !== 'time') { d.on = 1; h.wk.d++; } }
+    d.sec += sec; h.c.sec += sec;
+    (ev.items || []).forEach(function (x) {
+      var ok = x[2] ? 1 : 0, key = x[0] + '|' + x[1], a = h.sub[x[3]] = h.sub[x[3]] || { n: 0, ok: 0 }, b = h.top[x[0]] = h.top[x[0]] || { n: 0, ok: 0 }, w = h.w[key];
+      d.q++; d.ok += ok; h.wk.q++; h.c.q++; h.c.ok += ok; a.n++; a.ok += ok; b.n++; b.ok += ok;
+      if (!x[4]) return; if (!ok) { h.w[key] = { n: (w ? w.n : 0) + 1, t: t }; } else if (w && !w.f) { w.f = t; d.fix++; h.c.fix++; fx++; }
+    });
+    if (fx) xp += Math.min(XP.maxFix, fx * XP.fix); if (ev.k === 'lesson') { d.les++; h.c.les++; } if (ev.k === 'submit') h.c.sub++; if (ev.impr) h.c.impr++; if (ev.done) h.c.done++;
+    var ms = [], M = missions(h, now); M.day.forEach(function (m) { if (m.v >= m.m && d.ms.indexOf(m.id) < 0) { d.ms.push(m.id); ms.push(m); xp += m.xp; } }); M.week.forEach(function (m) { if (m.v >= m.m && h.wk.ms.indexOf(m.id) < 0) { h.wk.ms.push(m.id); ms.push(m); xp += m.xp; } });
+    d.xp += xp; if (xp || ev.k !== 'time') xpTo(u, xp, now); h.best = Math.max(h.best, u.streak || 0);
+    // giữ sổ gọn
+    var ds = Object.keys(h.d).sort(); while (ds.length > 120) delete h.d[ds.shift()];
+    var ws = Object.keys(h.w); if (ws.length > 500) ws.sort(function (a, b) { return (h.w[a].f ? 0 : 1) - (h.w[b].f ? 0 : 1) || (h.w[a].t < h.w[b].t ? -1 : 1); }).slice(0, ws.length - 500).forEach(function (x) { delete h.w[x]; });
+    return { xp: xp, ms: ms, bd: badges(h).filter(function (b) { return b.have && had.indexOf(b.id) < 0; }) };
+  }
+  function doLearn(c, ev) { var h = fullHt(c.db.blobGet('HocTap', c.u.id)), r = learn(h, c.u, ev, c.now); c.u.lastLogin = iso(c.now); c.db.update('NguoiDung', c.u); c.db.blobSet('HocTap', c.u.id, h); r.user = pubUser(c.u); return r; }
+  function label(c, s) { var k = khoa(c, s.khoaId); return k ? k.name : s.mon; }
+  function evItems(c, list) {
+    var ok = {}; return (Array.isArray(list) ? list : []).slice(0, 120).map(function (x) { var id = str(x[0], 20), s = ok[id]; if (s === undefined) { s = byId(c, 'DeCuong', id); s = ok[id] = s && s.practice && setVisible(c, c.u, s) ? { l: label(c, s) } : null; } return s ? [id, str(x[1], 20), !!x[2], s.l, true] : null; }).filter(Boolean);
   }
   function prog(c, setId, u) { u.lastLogin = iso(c.now); c.db.update('NguoiDung', u); return progRow(c, setId, u); }
   function progOf(c, setId, uid) { return byId(c, 'TienDo', setId + '_' + uid); }
@@ -266,15 +310,19 @@ var Core = (function () {
   });
 
   // ----- Tệp -----
-  def('upload', '*u', 0, function (c, p) {
-    var b = String(p.data || ''), kind = p.kind === 'bailam' ? 'bailam' : 'decuong', mime = str(p.mime, 80);
-    if (c.u.role === 'hs' && kind !== 'bailam') throw E('Không có quyền.', 'DENY');
-    if (!/^(image\/(png|jpeg|gif|webp)|application\/pdf)$/.test(mime)) throw E('Chỉ nhận ảnh hoặc tệp PDF.');
-    if (!b || b.length > 14e6) throw E('Tệp quá lớn (tối đa 10 MB).');
-    var f = { id: c.env.uuid().replace(/-/g, '').slice(0, 20), ownerId: c.u.id, kind: kind, name: str(p.name, 100), mime: mime, size: Math.round(b.length * 0.75), created: iso(c.now) };
-    f.ref = c.env.filePut(f, b); c.env.locked(function () { c.db.insert('Tep', f); });
-    return { id: f.id, name: f.name, mime: mime };
-  });
+  function putFiles(c, list) {
+    var tot = 0, out = list.map(function (p) {
+      var b = String(p.data || ''), kind = p.kind === 'bailam' ? 'bailam' : 'decuong', mime = str(p.mime, 80); tot += b.length;
+      if (c.u.role === 'hs' && kind !== 'bailam') throw E('Không có quyền.', 'DENY');
+      if (!/^(image\/(png|jpeg|gif|webp)|application\/pdf)$/.test(mime)) throw E('Chỉ nhận ảnh hoặc tệp PDF.');
+      if (!b || b.length > 14e6 || tot > 20e6) throw E('Tệp quá lớn (tối đa 10 MB).');
+      return { f: { id: c.env.uuid().replace(/-/g, '').slice(0, 20), ownerId: c.u.id, kind: kind, name: str(p.name, 100), mime: mime, size: Math.round(b.length * 0.75), created: iso(c.now) }, b: b };
+    }).map(function (x) { x.f.ref = c.env.filePut(x.f, x.b); return x.f; });
+    c.env.locked(function () { c.db.insertMany('Tep', out); });
+    return out.map(function (f) { return { id: f.id, name: f.name, mime: f.mime }; });
+  }
+  def('upload', '*u', 0, function (c, p) { return putFiles(c, [p])[0]; });
+  def('uploadMany', '*u', 0, function (c, p) { var l = p.files || []; if (!l.length || l.length > 12) throw E('Số tệp không hợp lệ.'); return { files: putFiles(c, l) }; });
   def('file', '*u', 0, function (c, p) {
     var f = byId(c, 'Tep', str(p.id, 40)); if (!f) throw E('Không tìm thấy tệp.');
     if (f.kind === 'bailam' && c.u.role === 'hs' && f.ownerId !== c.u.id) throw E('Không có quyền.', 'DENY');
@@ -288,7 +336,7 @@ var Core = (function () {
     var u = c.u, P = {}, T = {};
     c.db.all('TienDo').forEach(function (p) { if (p.userId === u.id) P[p.setId] = p; });
     c.db.all('BaiLam').forEach(function (a) { if (a.userId === u.id) (T[a.setId] = T[a.setId] || []).push(attPub(a)); });
-    return { user: pubUser(u), cfg: cfg(c), now: c.now, khoa: c.db.all('KhoaHoc').filter(function (k) { return isMember(k, u); }).map(function (k) { return { id: k.id, name: k.name, mon: k.mon, desc: k.desc, status: k.status, gv: gvNames(c, k) }; }), sets: c.db.all('DeCuong').filter(function (s) { return setVisible(c, u, s); }).map(function (s) {
+    return { user: pubUser(u), cfg: cfg(c), now: c.now, ht: fullHt(c.db.blobGet('HocTap', u.id)), khoa: c.db.all('KhoaHoc').filter(function (k) { return isMember(k, u); }).map(function (k) { return { id: k.id, name: k.name, mon: k.mon, desc: k.desc, status: k.status, gv: gvNames(c, k) }; }), sets: c.db.all('DeCuong').filter(function (s) { return setVisible(c, u, s); }).map(function (s) {
       var o = setPub(c, s), p = P[s.id]; delete o.lops; o.status = setStatusOf(c, s); o.due = dueOf(s, p); if (o.maxTry && p) o.maxTry += p.extra || 0; o.prog = p ? { stop: !!p.stop, note: p.note, noteAt: p.noteAt, views: p.views, readSec: p.readSec, readPct: p.readPct, nodes: p.nodes || {}, lastAt: p.lastAt } : null; o.atts = T[s.id] || []; return o; }) };
   });
   def('setOpen', 'hs', 0, function (c, p) {
@@ -296,18 +344,22 @@ var Core = (function () {
     var d = content(c, s.id), full = !!s.practice;
     return { id: s.id, updated: s.updated, doc: d.doc, full: full, qs: full ? d.qs : d.qs.map(function (q) { return pub(q, c.u.id); }) };
   });
+  def('practice', 'hs', 1, function (c, p) { var k = { quick: 'quick', wrong: 'wrong', mock: 'mock' }[p.k]; if (!k) throw E('Yêu cầu không hợp lệ.'); var it = evItems(c, p.items); return doLearn(c, { eid: str(p.eid, 24), k: k, sec: p.sec, items: it, xp: xpRule(k, { ok: it.filter(function (x) { return x[2]; }).length }) }); });
+  def('mark', 'hs', 1, function (c, p) { var h = fullHt(c.db.blobGet('HocTap', c.u.id)), k = str(p.set, 20) + '|' + str(p.q, 20); if (p.on) { if (Object.keys(h.mk).length >= 300) throw E('Đã đánh dấu tối đa 300 câu.'); h.mk[k] = iso(c.now); } else delete h.mk[k]; c.db.blobSet('HocTap', c.u.id, h); return {}; });
+  def('examStart', 'hs', 1, function (c, p) { var s = needSet(c, p.id); if (!setVisible(c, c.u, s)) throw E('Không có quyền.', 'DENY'); var r = openAtt(c, s, p); if (r.done) return { att: attPub(r.done), now: c.now }; if (!r.a.startAt) { r.a.startAt = iso(c.now); c.db.update('BaiLam', r.a); } return { att: attPub(r.a), now: c.now }; });
   def('view', 'hs', 1, function (c, p) {
     var s = needSet(c, p.id); if (!setVisible(c, c.u, s)) throw E('Không có quyền.', 'DENY');
     var g = prog(c, s.id, c.u), before = g.readPct || 0; if (p.open) g.views = (g.views || 0) + 1;
     g.readSec = (g.readSec || 0) + Math.min(3600, Math.max(0, Math.round(+p.sec || 0))); g.readPct = Math.max(before, Math.min(100, Math.round(+p.pct || 0))); g.lastAt = iso(c.now); c.db.update('TienDo', g);
-    var xp = before < 90 && g.readPct >= 90 ? 5 : 0; if (xp) addXp(c, c.u, xp);
-    return { xp: xp, user: pubUser(c.u) };
+    var fin = before < 90 && g.readPct >= 90; if (!fin && !(+p.sec > 0)) return { xp: 0, user: pubUser(c.u) };
+    return doLearn(c, { eid: str(p.eid, 24), k: fin ? 'doc' : 'time', sec: p.sec, xp: fin ? xpRule('doc') : 0 });
   });
   def('lesson', 'hs', 1, function (c, p) {
     var s = needSet(c, p.id), n = Math.floor(+p.node); if (!setVisible(c, c.u, s) || !s.practice || !(n >= 1 && n <= nNodes(s))) throw E('Không ghi được chặng này.', 'DENY');
-    var g = prog(c, s.id, c.u), k = 'l' + n, old = g.nodes[k], pct = Math.max(0, Math.min(100, Math.round(+p.pct || 0))), xp = old ? 3 : 10 + (pct === 100 ? 5 : 0);
-    g.nodes[k] = { b: Math.max(old ? old.b : 0, pct), n: (old ? old.n : 0) + 1 }; g.lastAt = iso(c.now); c.db.update('TienDo', g); addXp(c, c.u, xp);
-    return { xp: xp, user: pubUser(c.u) };
+    var g = prog(c, s.id, c.u), k = 'l' + n, old = g.nodes[k], pct = Math.max(0, Math.min(100, Math.round(+p.pct || 0))), eid = str(p.eid, 24), h0 = eid && fullHt(c.db.blobGet('HocTap', c.u.id)); if (eid && h0.e.indexOf(eid) >= 0) return { xp: 0, dup: true, user: pubUser(c.u) };
+    var ev = { eid: eid, k: 'lesson', sec: p.sec, xp: xpRule('lesson', { pct: pct, old: old ? old.b : null }), impr: old && pct - old.b >= 20, done: !old && Object.keys(g.nodes).length === nNodes(s) - 1, items: evItems(c, p.items) };
+    g.nodes[k] = { b: Math.max(old ? old.b : 0, pct), n: (old ? old.n : 0) + 1 }; g.lastAt = iso(c.now); c.db.update('TienDo', g);
+    return doLearn(c, ev);
   });
   function cleanAns(a, qs) {
     var o = {}, i; a = a || {};
@@ -329,7 +381,7 @@ var Core = (function () {
     return { a: a };
   }
   function finish(c, s, a, qs, ans) {
-    var d = dueOf(s, progOf(c, s.id, a.userId)); autoGrade(a, qs, ans); a.submitAt = iso(c.now); a.late = !!d && c.now > Date.parse(d); a.gradedAt = '';
+    var d = dueOf(s, progOf(c, s.id, a.userId)); autoGrade(a, qs, ans); a.submitAt = iso(c.now); a.late = !!d && c.now > Date.parse(d) || !!s.minutes && !!a.startAt && c.now > Date.parse(a.startAt) + s.minutes * 6e4 + 18e4; a.gradedAt = '';
     if (a.maxEssay) { a.status = 'nop'; a.score = ''; } else { a.status = 'cham'; a.seen = true; rescore(a); }
     c.db.blobSet('BaiLamChiTiet', a.id, { ans: ans, marks: {} }); c.db.update('BaiLam', a);
   }
@@ -343,8 +395,8 @@ var Core = (function () {
     var r = openAtt(c, s, p); if (r.done) return { att: attPub(r.done), user: pubUser(c.u), xp: 0 };
     var a = r.a, qs = content(c, s.id).qs, ans = cleanAns(p.ans, qs);
     a.sec = Math.min(360000, Math.round(+p.sec || 0)); finish(c, s, a, qs, ans); prog(c, s.id, c.u);
-    addXp(c, c.u, 20); log(c, c.u, 'Nộp bài: ' + s.title, p.dev);
-    return { att: attPub(a), user: pubUser(c.u), xp: 20 };
+    var see = canSeeAns(c, s, a), lr = doLearn(c, { eid: 'n' + a.id + '_' + a.tryNo + '_' + a.startAt, k: 'submit', sec: a.sec, xp: xpRule('submit'), items: qs.filter(function (q) { var v = ans[q.id]; return q.type !== 'essay' && hasKey(q) && v != null && v !== '' && !(Array.isArray(v) && !v.some(function (x) { return x != null; })); }).map(function (q) { return [s.id, q.id, gradeQ(q, ans[q.id]) === 1, label(c, s), !!s.practice && see]; }) }); log(c, c.u, 'Nộp bài: ' + s.title, p.dev);
+    return { att: attPub(a), user: pubUser(c.u), xp: lr.xp, ms: lr.ms, bd: lr.bd, ht: fullHt(c.db.blobGet('HocTap', c.u.id)) };
   });
   def('attOpen', '*u', 0, function (c, p) {
     var a = byId(c, 'BaiLam', p.id); if (!a) throw E('Không tìm thấy bài làm.');
@@ -383,7 +435,7 @@ var Core = (function () {
     if (m.status === 'mo') { if (!lops.length && !kh) throw E('Hãy chọn khoá học hoặc ít nhất một lớp để giao.'); var bad = []; qs.forEach(function (q, i) { if (!hasKey(q)) bad.push(i + 1); }); if (bad.length) throw E('Chưa có đáp án ở câu: ' + bad.slice(0, 15).join(', ') + (bad.length > 15 ? '…' : '') + '. Hãy bổ sung rồi giao bài.', 'NOKEY'); }
     var o = s || { id: c.env.uuid().replace(/-/g, '').slice(0, 12), ownerId: c.u.id, ownerName: c.u.name, created: iso(c.now) };
     o.title = title; o.mon = str(m.mon, 60); o.lops = lops.join(','); o.khoaId = kh ? kh.id : ''; o.khoi = kh && kh.khoi || khoiOf(lops[0] || '') || str(m.khoi, 4); o.status = { mo: 'mo', dong: 'dong' }[m.status] || 'nhap'; o.due = m.due && !isNaN(Date.parse(m.due)) ? iso(Date.parse(m.due)) : '';
-    o.practice = m.practice !== false; o.showAns = { nop: 'nop', han: 'han' }[m.showAns] || 'khong'; o.maxTry = Math.max(0, Math.min(20, Math.floor(+m.maxTry || 0))); o.desc = str(m.desc, 500);
+    o.practice = m.practice !== false; o.showAns = { nop: 'nop', han: 'han' }[m.showAns] || 'khong'; o.maxTry = Math.max(0, Math.min(20, Math.floor(+m.maxTry || 0))); o.minutes = Math.max(0, Math.min(300, Math.floor(+m.minutes || 0))); o.desc = str(m.desc, 500);
     o.nObj = qs.filter(function (q) { return q.type !== 'essay'; }).length; o.nEssay = qs.length - o.nObj; o.hasDoc = !!(doc.text || doc.files.length); o.updated = iso(c.now);
     c.db.blobSet('NoiDung', o.id, { doc: doc, qs: qs }); if (s) c.db.update('DeCuong', o); else { c.db.insert('DeCuong', o); log(c, c.u, 'Tạo đề cương: ' + title, ''); }
     return { set: setPub(c, o) };
@@ -418,7 +470,7 @@ var Core = (function () {
   def('student', 'gv qt', 0, function (c, p) {
     var u = byId(c, 'NguoiDung', p.id); if (!u || u.role !== 'hs' || !canStu(c, u)) throw E('Không có quyền xem học sinh này.', 'DENY'); var P = {};
     c.db.all('TienDo').forEach(function (x) { if (x.userId === u.id) P[x.setId] = x; });
-    return { user: pubUser(u), sets: c.db.all('DeCuong').filter(function (s) { return setVisible(c, u, s); }).map(function (s) { var g = P[s.id]; return { id: s.id, title: s.title, mon: s.mon, due: s.due, nNodes: nNodes(s), views: g ? g.views : 0, readPct: g ? g.readPct : 0, readSec: g ? g.readSec : 0, done: g ? Object.keys(g.nodes || {}).length : 0, lastAt: g ? g.lastAt : '', mine: canSet(c, s), atts: c.db.all('BaiLam').filter(function (a) { return a.setId === s.id && a.userId === u.id; }).map(attPub) }; }),
+    var hh = fullHt(c.db.blobGet('HocTap', u.id)); return { user: pubUser(u), ht: { c: hh.c, sub: hh.sub, top: hh.top, d: hh.d, open: wrongOpen(hh).length }, sets: c.db.all('DeCuong').filter(function (s) { return setVisible(c, u, s); }).map(function (s) { var g = P[s.id]; return { id: s.id, title: s.title, mon: s.mon, due: s.due, nNodes: nNodes(s), views: g ? g.views : 0, readPct: g ? g.readPct : 0, readSec: g ? g.readSec : 0, done: g ? Object.keys(g.nodes || {}).length : 0, lastAt: g ? g.lastAt : '', mine: canSet(c, s), atts: c.db.all('BaiLam').filter(function (a) { return a.setId === s.id && a.userId === u.id; }).map(attPub) }; }),
       logs: c.db.all('NhatKy').filter(function (x) { return x.userId === u.id; }).slice(-30).reverse().map(function (x) { return { time: x.time, event: x.event, dev: x.dev }; }) };
   });
   function newPw(c, u) { var pw = pin(c); u.salt = c.env.uuid(); u.hash = hashPw(pw, u.salt); u.mustChange = true; u.fail = 0; u.ver = (u.ver || 0) + 1; return pw; }
@@ -440,7 +492,7 @@ var Core = (function () {
     log(c, c.u, 'Thu ' + n + ' bài đang làm: ' + s.title, ''); return { n: n };
   });
   function anyAtt(c, id) { var a = byId(c, 'BaiLam', id); if (!a) throw E('Không tìm thấy bài làm.'); return { a: a, s: mySet(c, a.setId) }; }
-  def('reopen', 'gv qt', 1, function (c, p) { var r = anyAtt(c, p.id), a = r.a; if (a.status === 'lam') return { att: attPub(a) }; if (c.db.all('BaiLam').some(function (x) { return x.setId === a.setId && x.userId === a.userId && x.status === 'lam'; })) throw E('Học sinh đang làm một lượt khác rồi.'); a.status = 'lam'; a.score = ''; a.submitAt = ''; a.gradedAt = iso(c.now); a.nOk = 0; a.nAuto = 0; a.seen = false; c.db.update('BaiLam', a); log(c, c.u, 'Mở lại bài của ' + a.name + ': ' + r.s.title, ''); return { att: attPub(a) }; });
+  def('reopen', 'gv qt', 1, function (c, p) { var r = anyAtt(c, p.id), a = r.a; if (a.status === 'lam') return { att: attPub(a) }; if (c.db.all('BaiLam').some(function (x) { return x.setId === a.setId && x.userId === a.userId && x.status === 'lam'; })) throw E('Học sinh đang làm một lượt khác rồi.'); a.status = 'lam'; a.score = ''; a.submitAt = ''; if (r.s.minutes) a.startAt = ''; a.gradedAt = iso(c.now); a.nOk = 0; a.nAuto = 0; a.seen = false; c.db.update('BaiLam', a); log(c, c.u, 'Mở lại bài của ' + a.name + ': ' + r.s.title, ''); return { att: attPub(a) }; });
   def('attDelete', 'gv qt', 1, function (c, p) { var r = anyAtt(c, p.id); c.db.blobDel('BaiLamChiTiet', r.a.id); log(c, c.u, 'Xoá bài làm của ' + r.a.name + ': ' + r.s.title, ''); c.db.removeMany('BaiLam', [r.a]); return {}; });
 
   // ----- Khoá học -----
@@ -513,7 +565,7 @@ var Core = (function () {
     if (p.locked != null) { if (self) throw E('Không thể tự khoá tài khoản của mình.'); u.locked = !!p.locked; if (u.locked) u.ver = (u.ver || 0) + 1; }
     c.db.update('NguoiDung', u); return { user: pubUser(u) };
   });
-  def('userDelete', 'qt', 1, function (c, p) { var u = byId(c, 'NguoiDung', p.id); if (!u) return {}; if (u.id === c.u.id) throw E('Không thể xoá tài khoản đang dùng.'); if (u.role !== 'hs' && c.db.all('DeCuong').some(function (s) { return s.ownerId === u.id; })) throw E('Giáo viên này còn đề cương. Hãy khoá tài khoản thay vì xoá.'); var a = c.db.all('BaiLam').filter(function (x) { return x.userId === u.id; }); a.forEach(function (x) { c.db.blobDel('BaiLamChiTiet', x.id); }); c.db.removeMany('BaiLam', a); c.db.removeMany('TienDo', c.db.all('TienDo').filter(function (x) { return x.userId === u.id; })); c.db.all('KhoaHoc').forEach(function (k) { ['gvIds', 'hsIds', 'offIds'].forEach(function (f) { k[f] = csv(k[f]).filter(function (i) { return i !== u.id; }).join(','); }); c.db.update('KhoaHoc', k); }); c.db.removeMany('NguoiDung', [u]); log(c, c.u, 'Xoá tài khoản: ' + u.name, ''); return {}; });
+  def('userDelete', 'qt', 1, function (c, p) { var u = byId(c, 'NguoiDung', p.id); if (!u) return {}; if (u.id === c.u.id) throw E('Không thể xoá tài khoản đang dùng.'); if (u.role !== 'hs' && c.db.all('DeCuong').some(function (s) { return s.ownerId === u.id; })) throw E('Giáo viên này còn đề cương. Hãy khoá tài khoản thay vì xoá.'); var a = c.db.all('BaiLam').filter(function (x) { return x.userId === u.id; }); a.forEach(function (x) { c.db.blobDel('BaiLamChiTiet', x.id); }); c.db.removeMany('BaiLam', a); c.db.removeMany('TienDo', c.db.all('TienDo').filter(function (x) { return x.userId === u.id; })); c.db.all('KhoaHoc').forEach(function (k) { ['gvIds', 'hsIds', 'offIds'].forEach(function (f) { k[f] = csv(k[f]).filter(function (i) { return i !== u.id; }).join(','); }); c.db.update('KhoaHoc', k); }); c.db.blobDel('HocTap', u.id); c.db.removeMany('NguoiDung', [u]); log(c, c.u, 'Xoá tài khoản: ' + u.name, ''); return {}; });
   def('cfgSave', 'qt', 1, function (c, p) { if (p.year != null) setCfg(c, 'year', str(p.year, 20)); if (p.classes) setCfg(c, 'classes', sortLop(p.classes.map(normLop).filter(function (x, i, a) { return x && a.indexOf(x) === i; }))); if (p.subjects) setCfg(c, 'subjects', p.subjects.map(function (x) { return str(x, 60).replace(/,/g, ' '); }).filter(function (x, i, a) { return x && a.indexOf(x) === i; })); if (p.rank != null) setCfg(c, 'rank', !!p.rank); return { cfg: cfg(c) }; });
   def('logs', 'qt', 0, function (c, p) { return { rows: c.db.all('NhatKy').slice(-1500).reverse() }; });
 
@@ -536,6 +588,6 @@ var Core = (function () {
     var isNew = !u; if (isNew) { u = mkUser(c, {}, { name: 'Quản trị viên', role: 'qt', lop: '' }); u.user = 'quantri'; }
     u.locked = false; var pw = newPw(c, u); if (isNew) db.insert('NguoiDung', u); else db.update('NguoiDung', u); return { user: 'quantri', pass: pw };
   }
-  return { COLS: COLS, BLOBS: BLOBS, WRITES: W, handle: handle, ensureAdmin: ensureAdmin, gradeQ: gradeQ, hasKey: hasKey, pub: pub, CHUNK: CHUNK, dayKey: dayKey, weekKey: weekKey, normLop: normLop, khoiOf: khoiOf, noAccent: noAccent, sortLop: sortLop, sha256: sha256, r2: r2 };
+  return { XP: XP, xpRule: xpRule, level: level, newHt: newHt, fullHt: fullHt, missions: missions, badges: badges, learn: learn, dayOf: dayOf, wrongOpen: wrongOpen, COLS: COLS, BLOBS: BLOBS, WRITES: W, handle: handle, ensureAdmin: ensureAdmin, gradeQ: gradeQ, hasKey: hasKey, pub: pub, CHUNK: CHUNK, dayKey: dayKey, weekKey: weekKey, normLop: normLop, khoiOf: khoiOf, noAccent: noAccent, sortLop: sortLop, sha256: sha256, r2: r2 };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = Core;

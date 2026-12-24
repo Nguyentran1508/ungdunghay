@@ -1,4 +1,4 @@
-STUDYMATE 2.0 – ĐỐI CHIẾU VỚI BẢN ĐẶC TẢ
+STUDYMATE 2.1 – ĐỐI CHIẾU VỚI BẢN ĐẶC TẢ
 
 GIỮ NGUYÊN NỀN TẢNG: ứng dụng web cài được (PWA) + Google Apps Script + Google Trang tính.
 Không chuyển sang React Native/Expo, vì bản đặc tả yêu cầu tái sử dụng mã đang chạy và không phá chức năng cũ;

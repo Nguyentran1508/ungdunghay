@@ -1,4 +1,5 @@
-ÔN TẬP TÂN ĐỨC – HƯỚNG DẪN CÀI ĐẶT VÀ SỬ DỤNG
+STUDYMATE – HƯỚNG DẪN CÀI ĐẶT VÀ SỬ DỤNG
+Học thông minh – Thi tự tin
 Trường THCS và THPT Tân Đức
 
 A. CÀI ĐẶT (làm một lần)
@@ -41,6 +42,7 @@ C. GIÁO VIÊN
  3. Duyệt lại câu hỏi. Câu viền vàng là chưa có đáp án: bấm vào phương án đúng.
  4. Giao bài: chọn khoá học, hạn nộp, số lần nộp, có cho luyện tập trước hay không.
     Muốn dùng để KIỂM TRA thì tắt "Cho luyện tập trước khi nộp", vì phần luyện tập cho học sinh biết đáp án.
+ Đặt "Thời gian làm bài nộp" thì bài hiện ở mục Thi thử của học sinh, có đếm ngược và tự nộp.
  5. Theo dõi: thấy từng em đã mở, đọc bao nhiêu %, luyện mấy chặng, đang làm tới câu mấy, đã nộp chưa.
     Bấm "Quản lý" ở từng em, hoặc lọc rồi bấm "Quản lý ... em đang hiện" để làm cho cả nhóm:
       - Xem bài đang làm, thu bài đang làm dở
@@ -55,9 +57,14 @@ C. GIÁO VIÊN
 
 D. HỌC SINH
  1. Đăng nhập bằng tên và mật khẩu trên phiếu, đặt mật khẩu riêng.
- 2. Đi theo đường học: Đọc đề cương > Luyện tập từng chặng > Nộp bài.
- 3. Câu tự luận: gõ chữ hoặc chụp ảnh bài làm trên giấy (tối đa 8 ảnh mỗi câu). Nút Lưu giúp làm tiếp trên máy khác.
- 4. Mất mạng: đề cương đã mở vẫn xem và luyện được; bài nộp được giữ trên máy và tự gửi khi mở lại ứng dụng lúc có mạng. Chụp ảnh thì cần có mạng.
+ 2. Trang chủ: mục tiêu hôm nay, nút học tiếp, nhiệm vụ, lối tắt.
+ 3. Khoá học: mở khoá học, đi theo Lộ trình hoặc bấm Chọn chủ đề để ôn. Đọc đề cương > Luyện tập > Nộp bài.
+ 4. Thử thách: Luyện tập nhanh, Ôn câu sai, Thi thử có đồng hồ, Xếp hạng lớp.
+ 5. Thành tích: cấp độ, chuỗi ngày, nhiệm vụ, huy hiệu, thống kê.
+ 6. Khi luyện tập, bấm hình dấu trang để đánh dấu câu; thoát giữa chừng thì lần sau làm tiếp từ chỗ dở.
+ 7. Câu tự luận: gõ chữ hoặc chụp ảnh bài trên giấy (tối đa 8 ảnh mỗi câu).
+ 8. Mất mạng: chủ đề đã mở vẫn xem và luyện được; bài nộp tự gửi khi mở lại ứng dụng lúc có mạng.
+ 9. Bài thi tính giờ: đồng hồ chạy theo máy chủ, thoát ra vẫn chạy, hết giờ tự nộp. Cần có mạng lúc bắt đầu.
 
 E. CÀI LÊN ĐIỆN THOẠI
  Android: mở địa chỉ web bằng Chrome > nút ba chấm > Thêm vào màn hình chính / Cài đặt ứng dụng.
@@ -74,3 +81,9 @@ F. LƯU Ý
  - Quên mật khẩu quản trị: trong Apps Script chạy hàm datLaiMatKhauQuanTri, xem mật khẩu mới ở Nhật ký thực thi.
  - Nên sao lưu mỗi tháng: trong Trang tính chọn Tệp > Tạo bản sao.
  - Năm học mới: tạo bảng tính mới và làm lại Phần 1 để ứng dụng chạy nhanh.
+
+G. QUY TẮC ĐIỂM KINH NGHIỆM (XP)
+ Đọc hết đề cương 5 | Hoàn thành chặng 10, đúng tất cả thêm 5 | Luyện lại 3, tiến bộ từ 20% thêm 5
+ Luyện nhanh, thi thử: 1 XP mỗi câu đúng, tối đa 15 | Khắc phục câu sai: 2 XP mỗi câu, tối đa 20 mỗi lượt
+ Nộp bài 20 | Nhiệm vụ ngày 10 | Nhiệm vụ tuần 30. XP không phải điểm môn học.
+ Đổi tên ứng dụng: thêm dòng  tenApp: 'Tên khác',  vào config.js.
